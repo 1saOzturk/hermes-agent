@@ -3,8 +3,9 @@ import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 
 import { useIsCloudPrimary } from '@/app/gateway/hooks/cloud-primary'
+import wingStill from '@/assets/wing-breeze-still.webp'
+import wingLoop from '@/assets/wing-breeze.webp'
 import { Button } from '@/components/ui/button'
-import { DecodeText } from '@/components/ui/decode-text'
 import { prefersReducedMotion } from '@/hooks/use-media-query'
 import { useI18n } from '@/i18n'
 import { wakingMessage } from '@/lib/cloud-waking'
@@ -19,19 +20,14 @@ import { $decideExit as $guideDecideExit } from '@/store/setup-guide'
 import { $setupGuideOnboarding } from '@/store/shell-policy'
 import { isMainWindow } from '@/store/windows'
 
-// Decode mechanics live in the shared <DecodeText> primitive
-// (components/ui/decode-text.tsx). "CONN" stays legible via prefix={4}.
-const TEXT = 'CONNECTING'
-
-// Exit choreography (ms): text fades down + out, hold, then the overlay fades.
-const TEXT_OUT_MS = 360
-const POST_TEXT_HOLD_MS = 300
+const ART_OUT_MS = 360
+const POST_ART_HOLD_MS = 300
 const OVERLAY_OUT_MS = 520
 // Preview-only: how long to "connect" for, and the pause before replaying.
 const PREVIEW_CONNECT_MS = 2600
 const PREVIEW_REPLAY_MS = 1100
 
-type Phase = 'live' | 'text-out' | 'overlay-out' | 'gone'
+type Phase = 'live' | 'art-out' | 'overlay-out' | 'gone'
 
 // Dev affordance: a warm Cmd+R reconnects almost instantly, so the overlay
 // only flashes. Load with `?connecting=1` to force a looping preview.
@@ -64,7 +60,6 @@ function isInitialConnect(
 }
 
 interface ConnectingOverlayViewProps {
-  decoding: boolean
   onExit: (() => void) | null
   phase: Phase
 }
@@ -84,7 +79,8 @@ function SlowSetupStart({ onExit }: { onExit: () => void }) {
   )
 }
 
-function ConnectingOverlayView({ decoding, onExit, phase }: ConnectingOverlayViewProps) {
+function ConnectingOverlayView({ onExit, phase }: ConnectingOverlayViewProps) {
+  const { t } = useI18n()
   const leaving = phase !== 'live'
   const overlayHidden = phase === 'overlay-out' || phase === 'gone'
   const waking = wakingMessage(useStore($notifications))
@@ -103,23 +99,28 @@ function ConnectingOverlayView({ decoding, onExit, phase }: ConnectingOverlayVie
       {onExit ? (
         <SlowSetupStart onExit={onExit} />
       ) : (
-        <div className="grid justify-items-center gap-3">
-          <DecodeText
-            active={decoding}
+        <div
+          aria-label={t.shell.gatewayMenu.connecting}
+          className="grid w-full justify-items-center gap-3"
+          role="status"
+        >
+          <picture
             className={cn(
-              'pl-[0.4em] text-(--theme-primary) transition duration-300 ease-out',
-              leaving ? 'translate-y-2 opacity-0 saturate-0' : 'translate-y-0 opacity-100 saturate-100'
+              'block w-full max-w-4xl transition-opacity duration-300 motion-reduce:transition-none',
+              leaving && 'opacity-0'
             )}
-            cursor
-            loop
-            prefix={4}
-            text={TEXT}
-          />
-          {waking && (
-            <div className="text-xs text-muted-foreground" role="status">
-              {waking}
-            </div>
-          )}
+          >
+            <source media="(prefers-reduced-motion: reduce)" srcSet={wingStill} />
+            <img
+              alt=""
+              className="block max-h-[66svh] w-full object-contain brightness-65 dark:brightness-100"
+              draggable={false}
+              height={440}
+              src={wingLoop}
+              width={720}
+            />
+          </picture>
+          {waking && <div className="px-4 text-center text-xs text-muted-foreground">{waking}</div>}
         </div>
       )}
     </div>
@@ -159,10 +160,7 @@ export function GatewayConnectingOverlay() {
   const [previewing] = useState(forcedPreview)
   const { holds: onboardingHolds, introStarting, onExit } = useOnboardingHold(previewing)
   const reduce = prefersReducedMotion()
-  // Under reduced motion, skip the multi-phase exit choreography (text-out →
-  // hold → overlay fade) and jump straight to gone so the overlay unmounts
-  // the instant the gateway opens. E2E screenshots rely on this to avoid
-  // catching the overlay mid-fade.
+  // Skip the whole exit under reduced motion; the shell becomes usable as soon as the gateway opens.
   const [phase, setPhase] = useState<Phase>('live')
   // Once cold boot has completed once, never resurrect the fullscreen overlay
   // — soft gateway switches keep the shell and reskeleton the sidebar instead.
@@ -201,7 +199,7 @@ export function GatewayConnectingOverlay() {
     }
 
     if (previewing) {
-      const id = window.setTimeout(() => setPhase('text-out'), PREVIEW_CONNECT_MS)
+      const id = window.setTimeout(() => setPhase('art-out'), PREVIEW_CONNECT_MS)
 
       return () => window.clearTimeout(id)
     }
@@ -213,18 +211,13 @@ export function GatewayConnectingOverlay() {
     const ready = gatewayState === 'open' || bootDone || cloudPrimary
 
     if (ready && shownRef.current && !onboardingHolds) {
-      // Under reduced motion, skip the multi-phase exit choreography
-      // (text-out → hold → overlay fade) and jump straight to gone so the
-      // overlay unmounts the instant the gateway opens. E2E screenshots
-      // rely on this to avoid catching the overlay mid-fade.
-      setPhase(reduce ? 'gone' : 'text-out')
+      setPhase(reduce ? 'gone' : 'art-out')
     }
   }, [phase, previewing, gatewayState, bootDone, cloudPrimary, onboardingHolds, reduce])
 
-  // Advance the exit choreography: text-out -> overlay-out -> gone.
   useEffect(() => {
-    if (phase === 'text-out') {
-      const id = window.setTimeout(() => setPhase('overlay-out'), TEXT_OUT_MS + POST_TEXT_HOLD_MS)
+    if (phase === 'art-out') {
+      const id = window.setTimeout(() => setPhase('overlay-out'), ART_OUT_MS + POST_ART_HOLD_MS)
 
       return () => window.clearTimeout(id)
     }
@@ -258,7 +251,5 @@ export function GatewayConnectingOverlay() {
     return null
   }
 
-  return (
-    <ConnectingOverlayView decoding={phase === 'live' && (previewing || connecting)} onExit={onExit} phase={phase} />
-  )
+  return <ConnectingOverlayView onExit={onExit} phase={phase} />
 }
