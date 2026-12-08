@@ -883,16 +883,20 @@ export function LocalServerCard({
   card,
   local,
   onAuthenticate,
-  onOpenPlugins
+  onOpenPlugins,
+  watching = false
 }: {
   card: ConnectorCardModel
   local: ConnectorWayLocal
   onAuthenticate: () => void
   onOpenPlugins?: (plugin: string) => void
+  /** Hermes watches this server: its reads are use, whatever the agent's tool-call count says. */
+  watching?: boolean
 }) {
   const copy = useConnectionsCopy()
   const { t } = useI18n()
   const plugin = card.plugin
+  const word = localWord(local)
 
   return (
     <section className={cn(CARD, 'conn-card-local grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3')}>
@@ -904,7 +908,9 @@ export function LocalServerCard({
           {local.target ?? card.slug}
         </p>
         <p className="mt-1 text-[length:var(--portal-type-ui-size)] text-(--portal-text-secondary)">
-          {t.connectorsPage.card.state[localWord(local)]}
+          {watching && word === 'serverOnUnused'
+            ? t.awareness.watch.inUseForWatching
+            : t.connectorsPage.card.state[word]}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -942,6 +948,7 @@ export interface AccountSectionProps {
   operation: AccountOperation | null
   renameAccountId: null | string
   waiting: boolean
+  watching?: boolean
 }
 
 export function AccountSection({
@@ -962,7 +969,8 @@ export function AccountSection({
   onStopWaiting,
   operation,
   renameAccountId,
-  waiting
+  waiting,
+  watching
 }: AccountSectionProps) {
   const copy = useConnectionsCopy()
   const ctaKind = cardCtaKind(card)
@@ -974,6 +982,7 @@ export function AccountSection({
         local={local}
         onAuthenticate={onAuthenticate}
         onOpenPlugins={onOpenPlugins}
+        watching={watching}
       />
     ) : null
 

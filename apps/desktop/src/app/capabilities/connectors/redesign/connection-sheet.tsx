@@ -11,6 +11,7 @@ import { notify, readableError } from '@/store/notifications'
 
 import type { McpServersController } from '../../mcp/use-mcp-servers'
 import { $accountOperations, accountOperationFor } from '../data/account-operations'
+import { $awareness, awarenessFor, watchedEntry } from '../data/awareness'
 import { accountName, memberRevision } from '../data/join'
 import type { WriteOutcome } from '../data/mutations'
 import { type HostedConnectorsView, useConnectorTools } from '../data/queries'
@@ -118,6 +119,10 @@ export function ConnectionSheet({
   const operation = accountOperationFor(operations, card.slug, profile)
   const hostedConnected = hostedWay?.connected === true
   const localInstalled = local !== null
+  const awarenessStatus = awarenessFor(useStore($awareness), profile).status
+  const watching =
+    local !== null &&
+    watchedEntry(awarenessStatus, { kind: 'mcp', name: card.name, server: localServerName(card) }) !== undefined
   const localMode = !hostedConnected && localInstalled
   const tools = useConnectorTools(
     profile,
@@ -352,6 +357,7 @@ export function ConnectionSheet({
                 operation={operation}
                 renameAccountId={renameAccountId}
                 waiting={waiting}
+                watching={watching}
               />
 
               <WatchCard
